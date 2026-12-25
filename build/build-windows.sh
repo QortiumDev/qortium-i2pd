@@ -1,15 +1,8 @@
 #!/usr/bin/env bash
 #
-# Build a static i2pd.exe for Windows x64 in an MSYS2 MINGW64 environment
-# (the toolchain upstream uses for its win64 builds). Run from an MSYS2 MINGW64
-# shell, or via msys2/setup-msys2 in CI.
-#
-# Authenticode signing is done at release time (needs a code-signing cert), not
-# here; see the CI release job. Authenticity for Home's download comes from the
-# GPG-verified source + the pinned SHA256.
-#
-# Usage (inside MINGW64 shell):
-#   ./build/build-windows.sh
+# Build a static i2pd.exe from an MSYS2 UCRT64 or MINGW64 shell.
+# The selected environment determines every compiler and library package.
+# This build does not perform Authenticode signing.
 #
 set -euo pipefail
 
@@ -18,21 +11,27 @@ I2PD_REPO="https://github.com/PurpleI2P/i2pd.git"
 R4SAS_KEY_URL="https://repo.i2pd.xyz/r4sas.gpg"
 SKIP_GPG="${SKIP_GPG:-0}"
 
+case "${MSYSTEM:-}" in
+  UCRT64)  prefix=mingw-w64-ucrt-x86_64 ;;
+  MINGW64) prefix=mingw-w64-x86_64 ;;
+  *) echo "Run in an MSYS2 UCRT64 or MINGW64 shell" >&2; exit 1 ;;
+esac
+
 ARCH="x86_64"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUTDIR="${REPO_ROOT}/out/windows-${ARCH}"
 mkdir -p "$OUTDIR"
 
-echo ">> Building i2pd ${I2PD_VERSION} for windows-${ARCH} (MSYS2 MINGW64)"
+echo ">> Building i2pd ${I2PD_VERSION} for windows-${ARCH} (MSYS2 ${MSYSTEM})"
 
 pacman -S --noconfirm --needed \
   git \
-  mingw-w64-x86_64-gcc \
-  mingw-w64-x86_64-cmake \
-  mingw-w64-x86_64-make \
-  mingw-w64-x86_64-boost \
-  mingw-w64-x86_64-openssl \
-  mingw-w64-x86_64-zlib \
+  "${prefix}-gcc" \
+  "${prefix}-cmake" \
+  "${prefix}-make" \
+  "${prefix}-boost" \
+  "${prefix}-openssl" \
+  "${prefix}-zlib" \
   gnupg
 
 WORK="$(mktemp -d)"

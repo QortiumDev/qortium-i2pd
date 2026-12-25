@@ -1,5 +1,12 @@
 # Changes
 
+## Support the UCRT64 build environment on Windows x64
+
+2026-12-25
+
+MSYS2 is phasing out MINGW64 packages. Pick matching toolchain and library
+packages for UCRT64 while retaining the original MINGW64 build option.
+
 ## Make individual router archives repeatable and check their platforms
 
 2026-12-25
