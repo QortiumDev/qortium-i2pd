@@ -9,14 +9,13 @@
 #
 # Usage:
 #   ./build/build-linux.sh                 # build pinned version for host arch
-#   I2PD_VERSION=2.61.0 ./build/build-linux.sh
+#   I2PD_VERSION=3.0.0 ./build/build-linux.sh
 #   SKIP_GPG=1 ./build/build-linux.sh      # local spike only — skips verification
 #
 set -euo pipefail
 
-I2PD_VERSION="${I2PD_VERSION:-2.61.0}"
+I2PD_VERSION="${I2PD_VERSION:-3.0.0}"
 I2PD_REPO="https://github.com/PurpleI2P/i2pd.git"
-R4SAS_KEY_ID="66F6C87B98EBCFE2"            # long key id; full fp confirmed on import
 R4SAS_KEY_URL="https://repo.i2pd.xyz/r4sas.gpg"
 ALPINE_IMAGE="alpine:3.20"
 SKIP_GPG="${SKIP_GPG:-0}"
@@ -34,7 +33,6 @@ echo ">> Output: ${OUTDIR}"
 docker run -i --rm \
   -e I2PD_VERSION="$I2PD_VERSION" \
   -e I2PD_REPO="$I2PD_REPO" \
-  -e R4SAS_KEY_ID="$R4SAS_KEY_ID" \
   -e R4SAS_KEY_URL="$R4SAS_KEY_URL" \
   -e SKIP_GPG="$SKIP_GPG" \
   -v "$REPO_ROOT":/qortium-build:ro \
@@ -56,10 +54,7 @@ docker run -i --rm \
     echo "!! WARNING: SKIP_GPG=1 — NOT verifying the i2pd source signature."
   else
     wget -qO /tmp/r4sas.gpg "$R4SAS_KEY_URL"
-    gpg --import /tmp/r4sas.gpg
-    gpg --fingerprint "$R4SAS_KEY_ID"
-    # Aborts (set -e) if the tag is unsigned or the signature does not verify.
-    git tag -v "${I2PD_VERSION}"
+    /qortium-build/scripts/verify-upstream-tag.sh "$I2PD_VERSION" /tmp/r4sas.gpg
   fi
 
   /qortium-build/scripts/apply-upstream-patches.sh /tmp/i2pd

@@ -13,9 +13,8 @@
 #
 set -euo pipefail
 
-I2PD_VERSION="${I2PD_VERSION:-2.61.0}"
+I2PD_VERSION="${I2PD_VERSION:-3.0.0}"
 I2PD_REPO="https://github.com/PurpleI2P/i2pd.git"
-R4SAS_KEY_ID="66F6C87B98EBCFE2"
 R4SAS_KEY_URL="https://repo.i2pd.xyz/r4sas.gpg"
 SKIP_GPG="${SKIP_GPG:-0}"
 
@@ -49,9 +48,7 @@ if [ "$SKIP_GPG" = "1" ]; then
   echo "!! WARNING: SKIP_GPG=1 — NOT verifying the i2pd source signature."
 else
   curl -fsSL "$R4SAS_KEY_URL" -o "$WORK/r4sas.gpg"
-  gpg --import "$WORK/r4sas.gpg"
-  gpg --fingerprint "$R4SAS_KEY_ID"
-  git tag -v "${I2PD_VERSION}"
+  "$REPO_ROOT/scripts/verify-upstream-tag.sh" "$I2PD_VERSION" "$WORK/r4sas.gpg"
 fi
 
 "${REPO_ROOT}/scripts/apply-upstream-patches.sh" "$WORK/i2pd"

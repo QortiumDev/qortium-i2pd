@@ -3,10 +3,7 @@ name: build
 # Builds portable i2pd binaries for every platform Qortium Home manages a Core
 # on, then (on a release tag) packages them with SHA256SUMS + manifest.json.
 #
-# Status: the Linux path is proven locally (fully-static, SAM-verified). The
-# Windows and macOS jobs are first-cut and get validated on their first CI run.
-#
-# Trigger a release by pushing a tag like `2.61.0-q1`.
+# Trigger a release by pushing a tag like `3.0.0-q1`.
 
 on:
   push:
@@ -18,7 +15,7 @@ permissions:
   contents: write   # release job creates the GitHub release
 
 env:
-  I2PD_VERSION: '2.61.0'
+  I2PD_VERSION: '3.0.0'
 
 jobs:
   linux:
@@ -72,7 +69,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-14,       arch: arm64 }
+          - { runner: macos-15,       arch: arm64 }
           - { runner: macos-15-intel, arch: x86_64 }
     runs-on: ${{ matrix.runner }}
     steps:
