@@ -65,6 +65,10 @@ def start(binary: Path, root: Path, log: Path, level: str) -> tuple[subprocess.P
         "--http.enabled=false",
         "--httpproxy.enabled=false",
         "--socksproxy.enabled=false",
+        # This local logging test needs SAM, not remote peers. A fresh data
+        # directory can block in reseed retries before SAM starts.
+        "--reseed.urls", "",
+        "--reseed.yggurls", "",
         "--notransit",
     ]
     return subprocess.Popen(command, stdout=diagnostic, stderr=subprocess.STDOUT), port, diagnostic
@@ -89,21 +93,30 @@ def assert_bounded(log: Path, require_all_archives: bool) -> None:
 
 
 def exercise_sam(port: int, attempts: int = 500) -> None:
-    for _ in range(attempts):
+    for attempt in range(attempts):
+        # Exercise the Core and Home handshake ranges on fresh connections.
+        version = "3.1" if attempt % 2 == 0 else "3.3"
         with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
-            sock.sendall(b"HELLO VERSION MIN=3.0 MAX=3.1\n")
-            reply = sock.recv(256)
-            if b"RESULT=OK" not in reply:
+            sock.sendall(f"HELLO VERSION MIN=3.0 MAX={version}\n".encode("ascii"))
+            with sock.makefile("rb") as stream:
+                reply = stream.readline(512)
+            if reply.rstrip(b"\r\n") != f"HELLO REPLY RESULT=OK VERSION={version}".encode("ascii"):
                 raise RuntimeError(f"unexpected SAM reply: {reply!r}")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("binary", type=Path)
+    parser.add_argument("--expected-version")
     args = parser.parse_args()
     binary = args.binary.resolve()
     if not binary.is_file():
         parser.error(f"binary does not exist: {binary}")
+
+    if args.expected_version:
+        output = subprocess.check_output([str(binary), "--version"], text=True, timeout=10)
+        if output.split()[:3] != ["i2pd", "version", args.expected_version]:
+            raise RuntimeError(f"unexpected native i2pd version: {output!r}")
 
     with tempfile.TemporaryDirectory(prefix="qortium-i2pd-log-test-") as temporary:
         root = Path(temporary)

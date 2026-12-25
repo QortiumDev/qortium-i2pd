@@ -56,7 +56,7 @@ echo ">> Launching i2pd with SAM on 127.0.0.1:${SAM_PORT}"
 "$BIN" --datadir="$DATADIR" \
   --sam.enabled=true --sam.address=127.0.0.1 --sam.port="$SAM_PORT" \
   --http.enabled=false --httpproxy.enabled=false --socksproxy.enabled=false \
-  --notransit --loglevel=error >"${WORK}/run.log" 2>&1 &
+  --reseed.urls "" --reseed.yggurls "" --notransit --loglevel=error >"${WORK}/run.log" 2>&1 &
 PID=$!
 sleep 5
 if ! kill -0 "$PID" 2>/dev/null; then echo "!! i2pd exited early:"; tail -n 15 "${WORK}/run.log"; exit 1; fi

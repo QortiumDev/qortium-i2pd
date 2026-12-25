@@ -1,5 +1,14 @@
 # Changes
 
+## Check the native router and all five downloads before release
+
+2026-12-25
+
+Test each build’s version, log rotation and local SAM connections without
+waiting for public reseed servers. Reject a mismatched release tag, a
+missing platform or a binary that changed during packaging. Only the
+release job needs permission to write to the repository.
+
 ## Build the managed router from signed i2pd 3.0.0
 
 2026-12-25

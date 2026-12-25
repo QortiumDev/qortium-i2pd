@@ -96,8 +96,12 @@ Each script writes under `out/<target>/`:
 ## CI and releases
 
 `.github/workflows/build.yml` runs the five-target matrix for pull requests,
-manual dispatches, and tags matching `*-q*`. A tag such as `3.0.0-q1` also runs
-the release job after every platform build. That job packages Unix targets as
+manual dispatches, and tags matching `*-q*`. Each native job checks the
+compiled version, log rotation, and SAM 3.1 and 3.3 with public reseeds
+disabled for the test. Release tags must match the source version and a
+positive Qortium revision, for example `3.0.0-q1`. After every platform
+passes, the release job checks all five binaries against their build
+checksums. That job packages Unix targets as
 `.tar.gz`, Windows as `.zip`, restores the Unix executable bit, and publishes:
 
 - one archive per target;
