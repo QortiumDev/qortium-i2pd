@@ -28,6 +28,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+      - name: Test package format and integrity checks
+        run: python3 -B scripts/test_package_router.py
       - name: Build (Alpine/musl static, in Docker)
         run: ./build/build-linux.sh
       - name: Test bounded file logging
@@ -95,6 +97,9 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
@@ -110,24 +115,8 @@ jobs:
           mkdir release
           declare -A TARGETS
           for target in linux-x86_64 linux-aarch64 macos-arm64 macos-x86_64 windows-x86_64; do
-            d="artifacts/out-$target"
-            binary=i2pd
-            if [[ "$target" == windows-* ]]; then binary=i2pd.exe; fi
-            # Compare the exact bytes against the native build's checksum.
-            # Windows checksum files can use a binary marker and CRLF.
-            expected="$(cut -d' ' -f1 "$d/$binary.sha256")"
-            [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
-            printf '%s  %s\n' "$expected" "$d/$binary" | sha256sum --check --strict -
-            if [[ "$binary" == i2pd.exe ]]; then
-              asset="i2pd-${VERSION}-${target}.zip"
-              ( cd "$d" && zip -q "../../release/${asset}" i2pd.exe )
-            else
-              # actions/upload-artifact strips Unix permissions, so restore the
-              # exec bit before tarring or the published binary extracts as 0644.
-              chmod +x "$d/i2pd"
-              asset="i2pd-${VERSION}-${target}.tar.gz"
-              tar -czf "release/${asset}" -C "$d" i2pd
-            fi
+            asset="$(python3 scripts/package_router.py "artifacts/out-$target" release \
+              --target "$target" --version "$VERSION")"
             TARGETS["$target"]="$asset"
           done
           cd release

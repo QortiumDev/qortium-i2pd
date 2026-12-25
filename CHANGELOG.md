@@ -1,5 +1,14 @@
 # Changes
 
+## Make individual router archives repeatable and check their platforms
+
+2026-12-25
+
+Use the same packaging step locally and in the five-platform build.
+Check the binary’s checksum, platform and version before making a download.
+Keep file timestamps and ownership from changing the archive, and leave
+existing files untouched. Only the full build creates a release manifest.
+
 ## Check the native router and all five downloads before release
 
 2026-12-25

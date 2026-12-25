@@ -93,6 +93,29 @@ Each script writes under `out/<target>/`:
 - Linux and macOS: `i2pd` and `i2pd.sha256`.
 - Windows: `i2pd.exe` and `i2pd.exe.sha256`.
 
+## Stage one local archive
+
+After building and testing a native executable, use Python 3.9 or newer to
+stage one archive. The following commands use the native Linux x86-64 build.
+
+```sh
+python3 scripts/test-log-rotation.py out/linux-x86_64/i2pd --expected-version 3.0.0
+python3 scripts/package_router.py out/linux-x86_64 out/staging \
+  --target linux-x86_64 --version 3.0.0-q1
+sha256sum out/staging/i2pd-3.0.0-q1-linux-x86_64.tar.gz
+```
+
+The packager checks the build checksum and filename, executable header and
+embedded version string. It normalizes archive metadata so file times, host
+ownership and lost executable permissions do not affect the output. Compare
+repeated builds with the same Python and compression library versions.
+The packager refuses to overwrite an archive. It leaves the build directory
+unchanged and emits no release manifest or trust metadata. A matching local
+checksum alone cannot establish provenance or native compatibility.
+
+Run `python3 -B scripts/test_package_router.py` for offline tests with
+synthetic binary headers.
+
 ## CI and releases
 
 `.github/workflows/build.yml` runs the five-target matrix for pull requests,
