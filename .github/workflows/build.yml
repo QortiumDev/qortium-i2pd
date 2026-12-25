@@ -1,14 +1,6 @@
-name: build
-
-# Builds portable i2pd binaries for every platform Qortium Home manages a Core
-# on, then (on a release tag) packages them with SHA256SUMS + manifest.json.
-#
-# Trigger a release by pushing a tag like `3.0.0-q1`.
-
+name: Five native router checks (staging only)
+# Temporary branch only. Keep the release workflow on the maintenance branch.
 on:
-  push:
-    tags: ['*-q*']
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -16,131 +8,67 @@ permissions:
 
 env:
   I2PD_VERSION: '3.0.0'
+  SKIP_GPG: '0'
 
 jobs:
-  linux:
+  native:
+    if: github.ref == 'refs/heads/build/i2pd-300-native-checks'
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { runner: ubuntu-latest,    arch: x86_64 }
-          - { runner: ubuntu-24.04-arm, arch: aarch64 }   # native arm64 runner
+          - { runner: ubuntu-24.04,     target: linux-x86_64 }
+          - { runner: ubuntu-24.04-arm, target: linux-aarch64 }
+          - { runner: windows-2025,     target: windows-x86_64 }
+          - { runner: macos-15-intel,   target: macos-x86_64 }
+          - { runner: macos-15,         target: macos-arm64 }
     runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Test package format and integrity checks
-        run: python3 -B scripts/test_package_router.py
-      - name: Build (Alpine/musl static, in Docker)
-        run: ./build/build-linux.sh
-      - name: Test bounded file logging
-        run: python3 scripts/test-log-rotation.py out/linux-${{ matrix.arch }}/i2pd --expected-version ${{ env.I2PD_VERSION }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: out-linux-${{ matrix.arch }}
-          path: out/linux-${{ matrix.arch }}/
-
-  windows:
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: msys2 {0}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW64
-          update: true
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.x'
-      - name: Build (MinGW static)
-        run: ./build/build-windows.sh
-      - name: Test bounded file logging
-        shell: pwsh
-        run: python scripts/test-log-rotation.py out/windows-x86_64/i2pd.exe --expected-version ${{ env.I2PD_VERSION }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: out-windows-x86_64
-          path: out/windows-x86_64/
-
-  macos:
-    # Use native runners for both arches. Homebrew no longer provides all x86_64
-    # bottles to an Apple-Silicon cross-build, while macos-15-intel remains a
-    # supported GitHub-hosted runner through August 2027.
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { runner: macos-15,       arch: arm64 }
-          - { runner: macos-15-intel, arch: x86_64 }
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build (static deps, ad-hoc signed)
-        # When an Apple Developer ID exists, expose it as a secret and pass it
-        # through as MACOS_SIGN_IDENTITY to switch from ad-hoc to Developer-ID.
-        env:
-          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
-          TARGET_ARCH: ${{ matrix.arch }}
-        run: ./build/build-macos.sh
-      - name: Test bounded file logging
-        run: python3 scripts/test-log-rotation.py out/macos-${{ matrix.arch }}/i2pd --expected-version ${{ env.I2PD_VERSION }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: out-macos-${{ matrix.arch }}
-          path: out/macos-${{ matrix.arch }}/
-
-  release:
-    permissions:
-      contents: write
-    needs: [linux, windows, macos]
-    if: startsWith(github.ref, 'refs/tags/')
-    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/setup-python@v5
         with:
-          path: artifacts
-      - name: Package assets + manifest
+          python-version: '3.12'
+      - name: Require a matching native host
+        run: python -B scripts/check_native.py ${{ matrix.target }} --host-only
+      - name: Test package contracts
+        run: python -B scripts/test_package_router.py
+      - name: Build Linux (static musl)
+        if: runner.os == 'Linux'
+        run: ./build/build-linux.sh
+      - uses: msys2/setup-msys2@v2
+        if: runner.os == 'Windows'
+        with:
+          msystem: UCRT64
+          update: true
+      - name: Build Windows (UCRT64)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: ./build/build-windows.sh
+      - name: Build macOS with ad-hoc signature only
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          MACOS_SIGN_IDENTITY: ''
         run: |
-          set -euo pipefail
-          VERSION="${GITHUB_REF_NAME}"
-          revision="${VERSION#"$I2PD_VERSION"-q}"
-          if [[ "$VERSION" != "$I2PD_VERSION-q$revision" || ! "$revision" =~ ^[1-9][0-9]*$ ]]; then
-            echo "Unexpected tag for i2pd $I2PD_VERSION: $VERSION" >&2
-            exit 1
-          fi
-          mkdir release
-          declare -A TARGETS
-          for target in linux-x86_64 linux-aarch64 macos-arm64 macos-x86_64 windows-x86_64; do
-            asset="$(python3 scripts/package_router.py "artifacts/out-$target" release \
-              --target "$target" --version "$VERSION")"
-            TARGETS["$target"]="$asset"
-          done
-          cd release
-          sha256sum -- *.tar.gz *.zip > SHA256SUMS
-          # Build manifest.json (target -> { asset, sha256 }) for Home.
-          {
-            printf '{\n  "version": "%s",\n  "builtFrom": "i2pd %s",\n  "targets": {\n' \
-              "$VERSION" "$I2PD_VERSION"
-            first=1
-            for target in "${!TARGETS[@]}"; do
-              asset="${TARGETS[$target]}"
-              sha="$(sha256sum "$asset" | cut -d' ' -f1)"
-              [ $first -eq 1 ] || printf ',\n'
-              first=0
-              printf '    "%s": { "asset": "%s", "sha256": "%s" }' "$target" "$asset" "$sha"
-            done
-            printf '\n  }\n}\n'
-          } > manifest.json
-          cat manifest.json
-      - name: Create release
-        uses: softprops/action-gh-release@v2
+          export TARGET_ARCH="${TARGET#macos-}"
+          test "$(uname -m)" = "$TARGET_ARCH"
+          ./build/build-macos.sh
+          binary="out/$TARGET/i2pd"
+          test "$(lipo -archs "$binary")" = "$TARGET_ARCH"
+          codesign --verify --strict "$binary"
+          codesign -dv "$binary" 2>&1 | grep -Fx 'Signature=adhoc'
+          otool -L "$binary" | tee dependencies.txt
+          awk 'NR > 1 && $1 !~ "^/(usr/lib|System/Library)/" {exit 1}' dependencies.txt
+      - name: Check archived version, SAM handshakes and bounded logs
+        run: python -B scripts/check_native.py ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
         with:
-          files: |
-            release/*.tar.gz
-            release/*.zip
-            release/SHA256SUMS
-            release/manifest.json
+          name: check-${{ matrix.target }}
+          path: verified/
+          if-no-files-found: error
+          retention-days: 1

@@ -1,5 +1,15 @@
 # Changes
 
+## Run five native router checks on the temporary staging branch
+
+2026-12-25
+
+Manual dispatch on this branch checks each native host, packages its build
+and starts the extracted router. Only passing archives and their receipts
+are retained for a day. No release trigger, release job or signing secrets.
+Keep MSYS2 shell scripts on LF line endings for Windows checkouts.
+Keep this workflow replacement off the maintenance and default branches.
+
 ## Support the UCRT64 build environment on Windows x64
 
 2026-12-25
