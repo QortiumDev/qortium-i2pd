@@ -1,5 +1,14 @@
 # Changes
 
+## Count bounded Windows log output in bytes
+
+2026-12-25
+
+Open bounded file logs in binary append mode so an exact-fit record stays
+at 4,096 bytes in the rotation test. Keep unbounded logging unchanged.
+Test the patched Windows logger with existing CRLF data, an exact fit,
+one byte of overflow and an embedded newline.
+
 ## Build Windows packages with UCRT64
 
 2026-12-25

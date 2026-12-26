@@ -30,6 +30,12 @@ behavior on Linux, macOS, and Windows. If the first run encounters an oversized
 legacy logfile, it retains only a bounded tail in `.1` instead of carrying the
 entire unbounded file into the archive set.
 
+Bounded file logs write LF bytes on every platform. This prevents Windows
+text mode from expanding a newline to two bytes after the size check.
+Existing CRLF data stays intact. The Windows build runs
+`scripts/test-log-bytes.cpp` against the patched logger before compiling
+the router. It checks exact fit, overflow by one byte and embedded newlines.
+
 The intended Qortium Home configuration is:
 
 ```ini
