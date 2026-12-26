@@ -35,37 +35,52 @@ mkdir -p "$OUTDIR"
 
 echo ">> Building i2pd ${I2PD_VERSION} for macos-${TARGET_ARCH} (host ${HOST_ARCH})"
 
-# Build tools (cmake, gnupg) run on the host, so install them with the native
-# Homebrew. Dependency LIBRARIES must match the target arch, so they come from
-# $DEPBREW — the native brew for a same-arch build, or an x86_64 Homebrew under
-# Rosetta when cross-compiling.
-brew install cmake gnupg
+WORK="$(mktemp -d)"
+# CMake may resolve the /var symlink in a macOS temporary path.
+WORK="$(cd "$WORK" && pwd -P)"
+trap 'rm -rf "$WORK"' EXIT
 
 ARCH_FLAG=""
-if [ "$TARGET_ARCH" = "$HOST_ARCH" ]; then
-  DEPBREW="brew"
+JOBS="$(sysctl -n hw.ncpu)"
+export MACOSX_DEPLOYMENT_TARGET="${MACOS_DEPLOYMENT_TARGET:-11.0}"
+
+# The Intel runner already has these tools. Homebrew no longer provides
+# Intel bottles, so upgrading GnuPG can consume the entire job on its own.
+if [[ "$HOST_ARCH" == x86_64 && "$TARGET_ARCH" == x86_64 ]]; then
+  for tool in cmake gpg git curl shasum make clang clang++ perl tar lipo; do
+    command -v "$tool" >/dev/null || { echo "Missing Intel build tool: $tool" >&2; exit 1; }
+  done
+  export CC=clang CXX=clang++
+  "$REPO_ROOT/build/build-static-deps.sh" "$WORK/deps" "$JOBS"
+  BOOST_PREFIX="$WORK/deps/prefix"
+  OPENSSL_PREFIX="$BOOST_PREFIX"
+  ZLIB_PREFIX="$BOOST_PREFIX"
 else
-  echo ">> Cross-compiling: installing Rosetta + x86_64 Homebrew for ${TARGET_ARCH} deps"
-  sudo softwareupdate --install-rosetta --agree-to-license
-  if [ ! -x /usr/local/bin/brew ]; then
-    arch -x86_64 /bin/bash -c \
-      "NONINTERACTIVE=1 $(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  # Retain the existing Apple Silicon and optional local Rosetta paths.
+  brew install cmake gnupg
+
+  if [ "$TARGET_ARCH" = "$HOST_ARCH" ]; then
+    DEPBREW="brew"
+  else
+    echo ">> Cross-compiling: installing Rosetta + x86_64 Homebrew for ${TARGET_ARCH} deps"
+    sudo softwareupdate --install-rosetta --agree-to-license
+    if [ ! -x /usr/local/bin/brew ]; then
+      arch -x86_64 /bin/bash -c \
+        "NONINTERACTIVE=1 $(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+    fi
+    DEPBREW="arch -x86_64 /usr/local/bin/brew"
+    ARCH_FLAG="-DCMAKE_OSX_ARCHITECTURES=${TARGET_ARCH}"
   fi
-  DEPBREW="arch -x86_64 /usr/local/bin/brew"
-  ARCH_FLAG="-DCMAKE_OSX_ARCHITECTURES=${TARGET_ARCH}"
+
+  # zlib is keg-only on Homebrew but ships a static libz.a; macOS's SDK provides
+  # only libz.dylib, so without it the WITH_STATIC find_package(ZLIB) finds no
+  # static lib and the ZLIB::ZLIB target is never created (CMake generate fails).
+  $DEPBREW install boost openssl@3 zlib
+
+  OPENSSL_PREFIX="$($DEPBREW --prefix openssl@3)"
+  ZLIB_PREFIX="$($DEPBREW --prefix zlib)"
+  BOOST_PREFIX="$($DEPBREW --prefix boost)"
 fi
-
-# zlib is keg-only on Homebrew but ships a static libz.a; macOS's SDK provides
-# only libz.dylib, so without it the WITH_STATIC find_package(ZLIB) finds no
-# static lib and the ZLIB::ZLIB target is never created (CMake generate fails).
-$DEPBREW install boost openssl@3 zlib
-
-OPENSSL_PREFIX="$($DEPBREW --prefix openssl@3)"
-ZLIB_PREFIX="$($DEPBREW --prefix zlib)"
-BOOST_PREFIX="$($DEPBREW --prefix boost)"
-
-WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
 
 git clone "$I2PD_REPO" "$WORK/i2pd"
 cd "$WORK/i2pd"
@@ -95,13 +110,22 @@ cd build
 # find_package(Boost) resolves the right prefix.
 # Keep the existing macOS 11.0 deployment floor on both native runners.
 # Without an explicit target, a newer build host can drop older systems.
-cmake $ARCH_FLAG -DWITH_STATIC=ON -DWITH_UPNP=OFF \
-  -DCMAKE_OSX_DEPLOYMENT_TARGET="${MACOS_DEPLOYMENT_TARGET:-11.0}" \
+cmake -G "Unix Makefiles" ${ARCH_FLAG:+"$ARCH_FLAG"} -DWITH_STATIC=ON -DWITH_UPNP=OFF \
+  -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" \
   -DCMAKE_PREFIX_PATH="${BOOST_PREFIX}" \
   -DOPENSSL_ROOT_DIR="${OPENSSL_PREFIX}" \
   -DZLIB_LIBRARY="${ZLIB_PREFIX}/lib/libz.a" \
   -DZLIB_INCLUDE_DIR="${ZLIB_PREFIX}/include" .
-make -j"$(sysctl -n hw.ncpu)"
+if [[ "$HOST_ARCH" == x86_64 && "$TARGET_ARCH" == x86_64 ]]; then
+  # Fail if CMake silently chose a system or Homebrew fallback.
+  for lib in z ssl crypto boost_atomic boost_filesystem boost_program_options boost_json boost_url boost_container; do
+    grep -Fq "$BOOST_PREFIX/lib/lib$lib.a" CMakeFiles/i2pd.dir/link.txt || {
+      echo "Expected private static library lib$lib.a in link command" >&2
+      exit 1
+    }
+  done
+fi
+make -j"$JOBS"
 strip i2pd
 
 if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then

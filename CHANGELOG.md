@@ -1,5 +1,14 @@
 # Changes
 
+## Avoid Homebrew upgrades on the Intel Mac runner
+
+2026-12-25
+
+Use the installed build and verification tools. Build private static
+libraries from checksum-verified source archives and reject unexpected
+architectures or fallback library paths. Keep the existing source signature,
+packaging and native runtime checks.
+
 ## Count bounded Windows log output in bytes
 
 2026-12-25
