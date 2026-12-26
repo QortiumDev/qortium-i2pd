@@ -30,6 +30,12 @@ behavior on Linux, macOS, and Windows. If the first run encounters an oversized
 legacy logfile, it retains only a bounded tail in `.1` instead of carrying the
 entire unbounded file into the archive set.
 
+Bounded file logs write LF bytes on every platform. This prevents Windows
+text mode from expanding a newline to two bytes after the size check.
+Existing CRLF data stays intact. The Windows build runs
+`scripts/test-log-bytes.cpp` against the patched logger before compiling
+the router. It checks exact fit, overflow by one byte and embedded newlines.
+
 The intended Qortium Home configuration is:
 
 ```ini
@@ -69,8 +75,8 @@ Linux requires Docker:
 ./build/build-linux.sh
 ```
 
-Windows must be run from an MSYS2 MINGW64 shell; the script installs its MinGW
-packages with `pacman`:
+Use an MSYS2 UCRT64 or MINGW64 shell on Windows. The script selects the
+corresponding MinGW packages with `pacman`.
 
 ```sh
 ./build/build-windows.sh

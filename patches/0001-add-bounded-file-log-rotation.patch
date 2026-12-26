@@ -33,7 +33,7 @@ index fe406b1..3b97b91 100644
  			("datadir", value<std::string>()->default_value(""),              "Path to storage of i2pd data (RI, keys, peer profiles, ...)")
  			("host", value<std::string>()->default_value(""),                 "External IP")
 diff --git a/libi2pd/Log.cpp b/libi2pd/Log.cpp
-index eef5d19..49a2758 100644
+index eef5d19..070faaf 100644
 --- a/libi2pd/Log.cpp
 +++ b/libi2pd/Log.cpp
 @@ -7,6 +7,8 @@
@@ -76,7 +76,14 @@ index eef5d19..49a2758 100644
  			case eLogStream:
  				if (m_LogStream)
  					*m_LogStream << TimeAsString(msg->timestamp)
-@@ -220,6 +239,9 @@ namespace log {
+@@ -215,11 +234,16 @@ namespace log {
+ 	{
+ 		if (m_LogStream) m_LogStream = nullptr; // close previous
+ 		auto flags = std::ofstream::out | std::ofstream::app;
++		// Count exactly the bytes written. Text mode expands LF to CRLF on Windows.
++		if (m_MaxFileSize && m_MaxLogFiles) flags |= std::ios::binary;
+ 		auto os = std::make_shared<std::ofstream> (path, flags);
+ 		if (os->is_open ())
  		{
  			m_HasColors = false;
  			m_Logfile = path;
@@ -86,7 +93,7 @@ index eef5d19..49a2758 100644
  			m_Destination = eLogFile;
  			m_LogStream = os;
  			return;
-@@ -227,6 +249,111 @@ namespace log {
+@@ -227,6 +251,111 @@ namespace log {
  		LogPrint(eLogCritical, "Log: Can't open file ", path);
  	}
  
@@ -198,7 +205,7 @@ index eef5d19..49a2758 100644
  	void Log::SendTo (std::shared_ptr<std::ostream> os) {
  		m_HasColors = false;
  		m_Destination = eLogStream;
-@@ -258,4 +385,3 @@ namespace log {
+@@ -258,4 +387,3 @@ namespace log {
  
  } // log
  } // i2p

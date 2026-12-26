@@ -52,6 +52,11 @@ fi
 
 "${REPO_ROOT}/scripts/apply-upstream-patches.sh" "$WORK/i2pd"
 
+# Exercise exact byte boundaries with the same MinGW runtime as this build.
+g++ -std=c++20 -static -Ilibi2pd "$REPO_ROOT/scripts/test-log-bytes.cpp" \
+  libi2pd/Log.cpp -lws2_32 -lmswsock -o "$WORK/test-log-bytes.exe"
+( cd "$WORK" && ./test-log-bytes.exe )
+
 cd build
 cmake -G "MinGW Makefiles" -DWITH_STATIC=ON -DWITH_UPNP=OFF .
 mingw32-make -j"$(nproc)"
