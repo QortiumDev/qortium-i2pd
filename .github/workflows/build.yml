@@ -3,10 +3,7 @@ name: build
 # Builds portable i2pd binaries for every platform Qortium Home manages a Core
 # on, then (on a release tag) packages them with SHA256SUMS + manifest.json.
 #
-# Status: the Linux path is proven locally (fully-static, SAM-verified). The
-# Windows and macOS jobs are first-cut and get validated on their first CI run.
-#
-# Trigger a release by pushing a tag like `2.61.0-q1`.
+# Trigger a release by pushing a tag like `3.0.0-q1`.
 
 on:
   push:
@@ -15,10 +12,10 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write   # release job creates the GitHub release
+  contents: read
 
 env:
-  I2PD_VERSION: '2.61.0'
+  I2PD_VERSION: '3.0.0'
 
 jobs:
   linux:
@@ -31,10 +28,12 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+      - name: Test package format and integrity checks
+        run: python3 -B scripts/test_package_router.py
       - name: Build (Alpine/musl static, in Docker)
         run: ./build/build-linux.sh
       - name: Test bounded file logging
-        run: python3 scripts/test-log-rotation.py out/linux-${{ matrix.arch }}/i2pd
+        run: python3 scripts/test-log-rotation.py out/linux-${{ matrix.arch }}/i2pd --expected-version ${{ env.I2PD_VERSION }}
       - uses: actions/upload-artifact@v4
         with:
           name: out-linux-${{ matrix.arch }}
@@ -49,7 +48,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
       - uses: actions/setup-python@v5
         with:
@@ -58,7 +57,7 @@ jobs:
         run: ./build/build-windows.sh
       - name: Test bounded file logging
         shell: pwsh
-        run: python scripts/test-log-rotation.py out/windows-x86_64/i2pd.exe
+        run: python scripts/test-log-rotation.py out/windows-x86_64/i2pd.exe --expected-version ${{ env.I2PD_VERSION }}
       - uses: actions/upload-artifact@v4
         with:
           name: out-windows-x86_64
@@ -72,7 +71,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-14,       arch: arm64 }
+          - { runner: macos-15,       arch: arm64 }
           - { runner: macos-15-intel, arch: x86_64 }
     runs-on: ${{ matrix.runner }}
     steps:
@@ -85,17 +84,22 @@ jobs:
           TARGET_ARCH: ${{ matrix.arch }}
         run: ./build/build-macos.sh
       - name: Test bounded file logging
-        run: python3 scripts/test-log-rotation.py out/macos-${{ matrix.arch }}/i2pd
+        run: python3 scripts/test-log-rotation.py out/macos-${{ matrix.arch }}/i2pd --expected-version ${{ env.I2PD_VERSION }}
       - uses: actions/upload-artifact@v4
         with:
           name: out-macos-${{ matrix.arch }}
           path: out/macos-${{ matrix.arch }}/
 
   release:
+    permissions:
+      contents: write
     needs: [linux, windows, macos]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
@@ -103,25 +107,20 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="${GITHUB_REF_NAME}"
-          mkdir -p release
-          # Map artifact dirs (out-<os>-<arch>) -> packaged release assets.
+          revision="${VERSION#"$I2PD_VERSION"-q}"
+          if [[ "$VERSION" != "$I2PD_VERSION-q$revision" || ! "$revision" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Unexpected tag for i2pd $I2PD_VERSION: $VERSION" >&2
+            exit 1
+          fi
+          mkdir release
           declare -A TARGETS
-          for d in artifacts/out-*; do
-            target="${d#artifacts/out-}"          # e.g. linux-x86_64
-            if [ -f "$d/i2pd.exe" ]; then
-              asset="i2pd-${VERSION}-${target}.zip"
-              ( cd "$d" && zip -q "../../release/${asset}" i2pd.exe )
-            else
-              # actions/upload-artifact strips Unix permissions, so restore the
-              # exec bit before tarring or the published binary extracts as 0644.
-              chmod +x "$d/i2pd"
-              asset="i2pd-${VERSION}-${target}.tar.gz"
-              tar -czf "release/${asset}" -C "$d" i2pd
-            fi
+          for target in linux-x86_64 linux-aarch64 macos-arm64 macos-x86_64 windows-x86_64; do
+            asset="$(python3 scripts/package_router.py "artifacts/out-$target" release \
+              --target "$target" --version "$VERSION")"
             TARGETS["$target"]="$asset"
           done
           cd release
-          sha256sum * > SHA256SUMS
+          sha256sum -- *.tar.gz *.zip > SHA256SUMS
           # Build manifest.json (target -> { asset, sha256 }) for Home.
           {
             printf '{\n  "version": "%s",\n  "builtFrom": "i2pd %s",\n  "targets": {\n' \
