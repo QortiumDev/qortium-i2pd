@@ -82,8 +82,17 @@ The script selects the matching MinGW packages with `pacman`.
 ./build/build-windows.sh
 ```
 
-macOS requires Homebrew. The host architecture is the default; an Apple-Silicon
-host can cross-build x86_64 with Rosetta and an x86_64 Homebrew installation:
+On Intel macOS, start with the Xcode command line tools, CMake and GnuPG
+already available. The native build skips Homebrew and compiles Boost 1.92.0,
+OpenSSL 3.5.10 and zlib 1.4 in the temporary build directory. It checks
+all three SHA-256 digests before unpacking, checks each required archive's
+architecture and checks that CMake selected the private archives. To reuse
+source downloads, set `I2PD_DEPS_CACHE` to an absolute directory containing
+the three tarballs named in `build/build-static-deps.sh`. Cached files must
+pass the same checks. The i2pd checkout and public key still need network access.
+
+The host architecture is the default. Apple Silicon uses Homebrew and
+can cross-build x86_64 with Rosetta and an x86_64 Homebrew installation.
 
 ```sh
 ./build/build-macos.sh
