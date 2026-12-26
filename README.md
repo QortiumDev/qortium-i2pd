@@ -50,7 +50,7 @@ a release containing this patch; this repository does not modify Home.
 | --- | --- | --- |
 | `linux-x86_64` | `ubuntu-latest`, Alpine 3.20 Docker build | Fully static musl binary; no code-signing step |
 | `linux-aarch64` | native `ubuntu-24.04-arm`, Alpine 3.20 Docker build | Fully static musl binary; no code-signing step |
-| `windows-x86_64` | `windows-latest` with MSYS2/MINGW64 | Static MinGW build; not Authenticode-signed |
+| `windows-x86_64` | `windows-latest` with MSYS2/UCRT64 | Static MinGW build; not Authenticode-signed |
 | `macos-arm64` | native `macos-15` runner | Static third-party dependencies, dynamic system `libSystem`; ad-hoc signed by default |
 | `macos-x86_64` | native `macos-15-intel` runner | Same dependency model; ad-hoc signed by default |
 
@@ -69,8 +69,8 @@ Linux requires Docker:
 ./build/build-linux.sh
 ```
 
-Windows must be run from an MSYS2 MINGW64 shell; the script installs its MinGW
-packages with `pacman`:
+CI uses MSYS2 UCRT64 for Windows. Local builds also support MINGW64.
+The script selects the matching MinGW packages with `pacman`.
 
 ```sh
 ./build/build-windows.sh

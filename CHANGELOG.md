@@ -1,5 +1,12 @@
 # Changes
 
+## Build Windows packages with UCRT64
+
+2026-12-25
+
+Use MSYS2 UCRT64 for the Windows workflow and check out shell scripts
+with LF endings so they run correctly on Windows. Keep the local MINGW64 option.
+
 ## Support the UCRT64 build environment on Windows x64
 
 2026-12-25
